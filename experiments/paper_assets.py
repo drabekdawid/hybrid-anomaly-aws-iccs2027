@@ -118,7 +118,7 @@ rk = {m: n[m].unstack()[MODELS].rank(axis=1, ascending=False).mean() for m in ["
 mu = {m: n[m].unstack()[MODELS].mean() for m in ["vus_ref", "fc1"]}
 cost = main[main.model.isin(MODELS)].groupby("model")[["fit_s", "infer_us"]].mean()
 L = [r"\begin{tabular}{@{}lrrrrrr@{}}", r"\hline",
-     r"& \multicolumn{2}{c}{VUS-PR} & \multicolumn{2}{c}{$F_{c1}$} & \multicolumn{2}{c}{Cost on flAWS}\\",
+     r"& \multicolumn{2}{c}{VUS-PR} & \multicolumn{2}{c}{$F_{c1}$} & \multicolumn{2}{c}{Cost on audit data}\\",
      r"Detector & mean & rank & mean & rank & fit [s] & score [\textmu s/window]\\", r"\hline"]
 for m in MODELS:
     c = []

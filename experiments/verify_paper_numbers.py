@@ -94,6 +94,13 @@ qc = rob["clean"].groupby(["scenario", "k", "model"]).pr_auc.mean().unstack()
 chk("trim na czystym nieistotny", 1, int(wilcoxon_holm(qc, T5).set_index("model").loc["AE+IF"].p_holm > 0.05), 0)
 chk("q=0.10 najgorszy na czystym", 1, int(ri["clean"].idxmin() == T10), 0)
 chk("q=0.10 najlepszy przy 5%", 1, int(ri["contam0.05"].idxmax() == T10), 0)
+for m, vals in [("Trim@base=AE+IF;q=0.02;it=1", (.181, .155, .094)), ("Trim@base=AE+IF;q=0.05;it=2", (.189, .183, .114)),
+                ("Trim@base=IF;q=0.05;it=1", (.185, .198, .168))]:
+    for c, v in zip(["clean", "contam0.01", "contam0.05"], vals):
+        chk(f"skażenie {c} {m}", v, ri[c][m])
+ev = pd.read_parquet(ROOT / "data" / "processed" / "flaws_events.parquet")
+chk("zdarzenia", 1939207, len(ev), 0); chk("błędy %", 78, 100 * ev.errorCode.notna().mean(), 0.5)
+chk("RunInstances z jednego IP %", 67, 100 * ev[ev.eventName == "RunInstances"].sourceIPAddress.value_counts().iloc[0] / len(ev), 0.5)
 rr = {c: d[d.scenario == "real-rules"].groupby("model").pr_auc.mean() for c, d in rob.items()}
 chk("reguły 5% AE+IF", .718, rr["contam0.05"]["AE+IF"]); chk("reguły 5% trim", .747, rr["contam0.05"][T5])
 
