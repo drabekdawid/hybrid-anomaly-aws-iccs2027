@@ -1,0 +1,15 @@
+.venv/
+data/
+results/
+third_party/
+paper/
+__pycache__/
+*.pyc
+# notatki robocze (lokalnie)
+KONCEPCJA.md
+EKSPLORACJA.md
+WYNIKI.md
+# pilotażowe skrypty sprzed protokołu v2
+experiments/nab_pilot.py
+experiments/nab_v2.py
+experiments/flaws_inject.py
