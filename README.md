@@ -34,6 +34,7 @@ bash scripts/download_data.sh
 # flaws.cloud: build the feature cache, then run all experiments (about 2 h on a laptop CPU)
 .venv/Scripts/python experiments/flaws_build_cache.py --seeds 10
 bash experiments/run_flaws_v2.sh
+bash experiments/run_package_b.sh      # window scores and spread-out attacks
 
 # NAB
 .venv/Scripts/python experiments/nab_main.py --seeds 10 --windows 12,24,48,96
@@ -42,6 +43,8 @@ bash experiments/run_flaws_v2.sh
 .venv/Scripts/python experiments/analyze.py
 .venv/Scripts/python experiments/trivial_analysis.py
 .venv/Scripts/python experiments/robust_analyze.py
+.venv/Scripts/python experiments/operating_points.py --tag main_scores
+.venv/Scripts/python experiments/operating_points.py --tag realistic
 .venv/Scripts/python experiments/paper_assets.py
 .venv/Scripts/python experiments/verify_paper_numbers.py
 ```
