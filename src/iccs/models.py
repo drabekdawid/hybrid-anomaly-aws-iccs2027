@@ -27,31 +27,47 @@ class IF:
         return -self.m.score_samples(X)
 
 
+def _scaler(kind):
+    """Opcjonalne skalowanie cech dla metod odległościowych (LOF, OC-SVM)."""
+    from sklearn.preprocessing import RobustScaler
+    return {None: None, "std": StandardScaler(), "robust": RobustScaler()}[kind]
+
+
 class LOF:
     name = "LOF"
 
-    def __init__(self, seed=0):
+    def __init__(self, seed=0, scale=None):
         self.m = LocalOutlierFactor(n_neighbors=20, novelty=True)
+        self.sc = _scaler(scale)
 
     def fit(self, X):
+        if self.sc is not None:
+            X = self.sc.fit_transform(X)
         self.m.fit(X)
         return self
 
     def score(self, X):
+        if self.sc is not None:
+            X = self.sc.transform(X)
         return -self.m.score_samples(X)
 
 
 class OCSVM:
     name = "OC-SVM"
 
-    def __init__(self, seed=0):
+    def __init__(self, seed=0, scale=None):
         self.m = OneClassSVM(nu=0.05, gamma="scale")
+        self.sc = _scaler(scale)
 
     def fit(self, X):
+        if self.sc is not None:
+            X = self.sc.fit_transform(X)
         self.m.fit(X)
         return self
 
     def score(self, X):
+        if self.sc is not None:
+            X = self.sc.transform(X)
         return -self.m.score_samples(X)
 
 

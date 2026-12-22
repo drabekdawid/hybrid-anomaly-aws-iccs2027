@@ -8,6 +8,7 @@ L=results/logs
 TRIM="AE+IF,Trim@base=AE+IF;q=0.02;it=1,Trim@base=AE+IF;q=0.05;it=1,Trim@base=AE+IF;q=0.1;it=1,Trim@base=AE+IF;q=0.05;it=2,IF,Trim@base=IF;q=0.05;it=1"
 
 $PY experiments/flaws_main.py --seeds 10 --fusion-grid --models "IF,LOF,OC-SVM,AE,AE->IF,AE+IF,IF[X+AEerr]" --tag main > $L/v2_main.log 2>&1
+$PY experiments/flaws_main.py --seeds 10 --models "LOF,OC-SVM,LOF@scale=std,OC-SVM@scale=std,LOF@scale=robust,OC-SVM@scale=robust" --tag scaling > $L/scaling.log 2>&1
 echo "main ok"
 
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2

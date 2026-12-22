@@ -101,6 +101,11 @@ for m, vals in [("Trim@base=AE+IF;q=0.02;it=1", (.181, .155, .094)), ("Trim@base
 ev = pd.read_parquet(ROOT / "data" / "processed" / "flaws_events.parquet")
 chk("zdarzenia", 1939207, len(ev), 0); chk("błędy %", 78, 100 * ev.errorCode.notna().mean(), 0.5)
 chk("RunInstances z jednego IP %", 67, 100 * ev[ev.eventName == "RunInstances"].sourceIPAddress.value_counts().iloc[0] / len(ev), 0.5)
+sc_ = pd.read_csv(R / "flaws_scaling.csv"); sm = sc_[sc_.scenario != "real-rules"].groupby("model").pr_auc.mean()
+for k, val in [("LOF", .037), ("LOF@scale=std", .037), ("LOF@scale=robust", .037), ("OC-SVM", .146), ("OC-SVM@scale=std", .112), ("OC-SVM@scale=robust", .149)]:
+    chk(f"skalowanie {k}", val, sm[k])
+trd = pd.read_parquet(ROOT / "data" / "processed" / "flaws_cache" / "train.parquet"); chk("duplikaty okien %", 91, 100 * trd.drop(columns=["sourceIPAddress", "win"]).duplicated().mean(), 0.5)
+chk("okna testowe ~29500", 29500, len(pd.read_parquet(ROOT / "data" / "processed" / "flaws_cache" / "test_clean.parquet")), 100)
 rr = {c: d[d.scenario == "real-rules"].groupby("model").pr_auc.mean() for c, d in rob.items()}
 chk("reguły 5% AE+IF", .718, rr["contam0.05"]["AE+IF"]); chk("reguły 5% trim", .747, rr["contam0.05"][T5])
 
