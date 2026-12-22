@@ -141,6 +141,54 @@ chk("okna testowe", 29528, len(te), 0); chk("okna uczące", 28709, len(tr), 0); 
 chk("udział okien usług AWS %", 64, 100 * (~te.sourceIPAddress.str.match(r"^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+:[0-9a-fA-F:]*$")).mean(), 0.5)
 F = pd.read_parquet(C / "test_evasion_k5_s0.parquet"); chk("base rate", .010, F.y.mean())
 
+# --- pakiet B: punkty pracy, bootstrap, ataki rozłożone w czasie ---
+def opmean(tag):
+    o = pd.read_csv(R / f"op_{tag}.csv"); return o[o.scenario != "real-rules"].groupby("model").mean(numeric_only=True)
+om, orl = opmean("main_scores"), opmean("realistic")
+bm = pd.read_csv(R / "boot_main_scores.csv").set_index(["model", "metric"]); br = pd.read_csv(R / "boot_realistic.csv").set_index(["model", "metric"])
+for m, v_ in [("AE+IF", 36), ("IF[X+AEerr]", 24), ("rarity_mean", 23), ("OC-SVM", 20), ("rarity_max", 18)]:
+    chk(f"R@1% {m} [%]", v_, 100 * om.recall_fpr1[m], 0.5)
+chk("rarity_mean najlepsza cecha przy 1% (z dwóch)", 1, int(om.recall_fpr1["rarity_mean"] > om.recall_fpr1["rarity_max"]), 0)
+chk("R@1/d AE+IF ~ połowa", .5, om.recall_1pd["AE+IF"], 0.01); chk("P@1/d AE+IF", .23, om.prec_1pd["AE+IF"])
+chk("wszystkie CI (stały protokół) > 0", 1, int((bm.lo > 0).all()), 0)
+for m, lo, hi in [("IF[X+AEerr]", .051, .065), ("rarity_max", .009, .033)]:
+    chk(f"CI PR-AUC {m} lo", lo, bm.loc[(m, "pr_auc"), "lo"]); chk(f"CI PR-AUC {m} hi", hi, bm.loc[(m, "pr_auc"), "hi"])
+ms = pd.read_csv(R / "flaws_main_scores.csv"); f_ = lambda d: d[d.scenario != "real-rules"].groupby("model").pr_auc.mean()
+dm = f_(a[a.model.isin(M)]); chk("powtórka różni się o <= 0.002", 0.002, (f_(ms) - dm.reindex(f_(ms).index)).abs().max(), 0.0005)
+ev5 = pd.read_parquet(C / "test_evasion_k5_s0.parquet"); mx = ev5.rarity_max.max()
+chk("legalne okna z max rzadkością", 599, int(((ev5.rarity_max == mx) & ~ev5.y).sum()), 0)
+chk("ich udział %", 2.1, 100 * ((ev5.rarity_max == mx) & ~ev5.y).sum() / (~ev5.y).sum())
+chk("dni testu", 645, (te.win.max() - te.win.min()).days, 0)
+chk("fałszywe alerty/dobę przy 1%", .44, 0.01 * (~ev5.y).sum() / 645)
+for m in ["AE+IF", "IF[X+AEerr]", "rarity_max", "rarity_mean", "OC-SVM", "IF"]:
+    pass
+chk("spread PR-AUC AE+IF", .294, orl.pr_auc["AE+IF"]); chk("spread PR-AUC rarity_max", .307, orl.pr_auc["rarity_max"])
+chk("spread CI rarity_max lo", -.023, br.loc[("rarity_max", "pr_auc"), "lo"]); chk("spread CI rarity_max hi", .001, br.loc[("rarity_max", "pr_auc"), "hi"])
+chk("spread R@1% AE+IF", .310, orl.recall_fpr1["AE+IF"]); chk("spread R@1% rarity_max", .175, orl.recall_fpr1["rarity_max"])
+chk("spread R@1% rarity_mean", .333, orl.recall_fpr1["rarity_mean"]); chk("spread R@1/d rarity_mean", .376, orl.recall_1pd["rarity_mean"])
+chk("spread R@1/d AE+IF", .386, orl.recall_1pd["AE+IF"])
+chk("spread rarity_mean nieistotne", 1, int(all(br.loc[("rarity_mean", x), "lo"] <= 0 <= br.loc[("rarity_mean", x), "hi"] for x in ["pr_auc", "recall_fpr1", "recall_1pd"])), 0)
+opr = pd.read_csv(R / "op_realistic.csv"); ps = opr[opr.scenario != "real-rules"].groupby(["scenario", "model"]).pr_auc.mean().unstack()
+learned = [x for x in ps.columns if x not in ("rarity_max", "rarity_mean")]
+chk("spread AE+IF najlepszy uczony w 5 scen.", 5, int((ps[learned].idxmax(axis=1) == "AE+IF").sum()), 0)
+chk("chain AE+IF", .325, ps.loc["chain", "AE+IF"]); chk("chain IF[x,e]", .275, ps.loc["chain", "IF[X+AEerr]"])
+rb = [pd.read_parquet(f).y.mean() for f in (C / "realistic").glob("*.parquet")]; chk("spread base rate", .019, np.mean(rb))
+
+_src = (ROOT / "experiments" / "operating_points.py").read_text(encoding="utf-8")
+_ns = {"np": np, "days": 645.0}; exec(_src[_src.index("class Task"):_src.index("tasks, keys = []")], _ns)
+_best = {"discovery": "n_services", "hijack": "n_regions", "evasion": "rarity_max", "persistence": "rarity_max"}
+_o = []
+for sc_ in _best:
+    for k_ in [2, 5, 15]:
+        for s_ in range(10):
+            S_ = pd.read_parquet(R / "scores" / "main_scores" / f"{sc_}_k{k_}_s{s_}.parquet")
+            F_ = pd.read_parquet(C / f"test_{sc_}_k{k_}_s{s_}.parquet")
+            T_ = _ns["Task"](S_.y.to_numpy(), None, {"o": F_[_best[sc_]].to_numpy(float), "h": S_["AE+IF"].to_numpy(float)})
+            _o.append((sc_, k_, T_.metrics("o", np.ones(len(S_)))[1], T_.metrics("h", np.ones(len(S_)))[1]))
+_o = pd.DataFrame(_o, columns=["s", "k", "o", "h"]).groupby(["s", "k"]).mean()
+chk("wyrocznia R@1%", .299, _o.o.mean()); chk("discovery k15 n_services R@1%", .939, _o.loc[("discovery", 15), "o"])
+chk("discovery k15 AE+IF R@1%", .517, _o.loc[("discovery", 15), "h"]); chk("AE+IF R@1% 3 miejsca", .359, om.recall_fpr1["AE+IF"])
+
 bad = [c for c in checks if not c[3]]
 for d, tx, v, ok in checks:
     print(("OK  " if ok else "BŁĄD"), f"{d}: tekst {tx}, wynik {float(v):.4f}")

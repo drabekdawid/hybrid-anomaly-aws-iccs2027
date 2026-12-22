@@ -130,3 +130,29 @@ for m in MODELS:
 L += [r"\hline", r"\end{tabular}"]
 (P / "tables" / "nab_cost.tex").write_text("\n".join(L) + "\n", encoding="utf-8")
 print("\n".join(L))
+
+import numpy as np  # noqa: E402
+
+# --- punkty pracy (pakiet B): stały protokół i ataki rozłożone w czasie ---
+opm = pd.read_csv(R / "op_main_scores.csv")
+opr = pd.read_csv(R / "op_realistic.csv")
+fa = opm[opm.scenario != "real-rules"].groupby("model")[["recall_fpr1", "recall_1pd", "prec_1pd"]].mean()
+ra = opr[opr.scenario != "real-rules"].groupby("model")[["pr_auc", "recall_fpr1", "recall_1pd"]].mean()
+rows_ = MODELS + ["rarity_max", "rarity_mean"]
+L = [r"\begin{tabular}{@{}lrrrcrrr@{}}", r"\hline",
+     r"& \multicolumn{3}{c}{Fixed $k$, 12 tasks} && \multicolumn{3}{c}{Spread-out, 5 tasks}\\",
+     r"\cline{2-4}\cline{6-8}",
+     r"Detector & R@1\% & R@1/d & P@1/d && PR-AUC & R@1\% & R@1/d\\", r"\hline"]
+for m in rows_:
+    if m == "rarity_max":
+        L.append(r"\hline\multicolumn{8}{@{}l}{\emph{Single features}}\\")
+    c1 = [fa.loc[m, x] for x in ["recall_fpr1", "recall_1pd", "prec_1pd"]]
+    c2 = [ra.loc[m, x] for x in ["pr_auc", "recall_fpr1", "recall_1pd"]]
+    f = lambda v, col, tab: (rf"\textbf{{{v:.3f}}}" if np.isclose(v, tab.drop(["rarity_max", "rarity_mean"])[col].max()) else f"{v:.3f}").replace("0.", ".", 1)
+    cells = [f(v, x, fa) for v, x in zip(c1, ["recall_fpr1", "recall_1pd", "prec_1pd"])] + [""] + \
+            [f(v, x, ra) for v, x in zip(c2, ["pr_auc", "recall_fpr1", "recall_1pd"])]
+    name = {"rarity_max": r"max.\ rarity $r_{\max}$", "rarity_mean": "mean rarity"}.get(m, TEX.get(m, m))
+    L.append(name + " & " + " & ".join(cells) + r"\\")
+L += [r"\hline", r"\end{tabular}"]
+(P / "tables" / "oppoints.tex").write_text("\n".join(L) + "\n", encoding="utf-8")
+print("\n".join(L))

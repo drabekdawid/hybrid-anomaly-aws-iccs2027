@@ -111,3 +111,45 @@ def inject(df_test: pd.DataFrame, targets: pd.DataFrame, scenario: str, k: int,
                                                            "userType", "errorCode"]}), inj],
                     ignore_index=True)
     return out
+
+
+# Wariant "realistyczny" (2026-12-22): losowa liczba zdarzeń, atak rozłożony na kilka kolejnych
+# godzin i scenariusz łańcuchowy (rozpoznanie -> trwałość -> osłabienie obrony).
+SCENARIOS_R = dict(SCENARIOS)
+SCENARIOS_R["chain"] = dict(actions=SCENARIOS["discovery"]["actions"] + SCENARIOS["persistence"]["actions"]
+                            + SCENARIOS["evasion"]["actions"], err_rate=0.2, multi_region=False)
+
+
+def inject_spread(df_test: pd.DataFrame, targets: pd.DataFrame, scenario: str, rng: np.random.Generator,
+                  k_range=(2, 15), max_hours=3):
+    """Dla każdego celu (ip, win): k ~ U{k_range}, zdarzenia rozłożone losowo na 1..max_hours kolejnych
+    godzin od `win` (te same IP; kolejne godziny mogą nie mieć ruchu legalnego). Zdarzenia scenariusza
+    łańcuchowego idą w kolejności etapów. Zwraca (zdarzenia, zbiór dotkniętych okien (ip, godzina))."""
+    sc = SCENARIOS_R[scenario]
+    acts = sc["actions"]
+    sub = df_test[df_test["sourceIPAddress"].isin(set(targets["sourceIPAddress"]))]
+    agents = sub.groupby("sourceIPAddress", observed=True)["userAgent"].agg(lambda s: sorted(set(map(str, s)))).to_dict()
+    rows, hit = [], set()
+    for ip, win in targets[["sourceIPAddress", "win"]].itertuples(index=False):
+        ua = agents.get(ip) or ["aws-cli/1.16.0 Python/3.6"]
+        k = int(rng.integers(k_range[0], k_range[1] + 1))
+        h = int(rng.integers(1, max_hours + 1))
+        regions = (list(rng.choice(REGIONS, size=int(rng.integers(1, 3)), replace=False))
+                   if sc["multi_region"] else ["us-east-1"])
+        if scenario == "chain":
+            idx = np.sort(rng.integers(len(acts), size=k))  # etapy w kolejności
+        else:
+            idx = rng.integers(len(acts), size=k)
+        offs = np.sort(rng.integers(h * 3600, size=k))
+        for i, off in zip(idx, offs):
+            src, nm = acts[i]
+            t = win + pd.Timedelta(seconds=int(off))
+            hit.add((ip, t.floor("1h")))
+            rows.append(dict(eventTime=t, eventSource=src, eventName=nm, awsRegion=regions[rng.integers(len(regions))],
+                             sourceIPAddress=ip, userAgent=ua[rng.integers(len(ua))], userType="IAMUser",
+                             userArn=None, readOnly=nm.startswith(("Get", "List", "Describe")),
+                             errorCode=ERRORS[rng.integers(2)] if rng.random() < sc["err_rate"] else None))
+    out = pd.concat([df_test.astype({c: "object" for c in ["eventSource", "eventName", "awsRegion",
+                                                           "userType", "errorCode"]}), pd.DataFrame(rows)],
+                    ignore_index=True)
+    return out, hit

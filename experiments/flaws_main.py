@@ -31,6 +31,8 @@ ap.add_argument("--models", default="IF,LOF,OC-SVM,AE,AE->IF,AE+IF,IF[X+AEerr]")
 ap.add_argument("--train", default="clean", help="clean | contam0.01 | contam0.05")
 ap.add_argument("--fusion-grid", action="store_true")
 ap.add_argument("--tag", default="main")
+ap.add_argument("--cache", default="", help="podkatalog cache z testami, np. realistic")
+ap.add_argument("--save-scores", action="store_true", help="zapis wyników okien do results/scores/<tag>/")
 args = ap.parse_args()
 
 C = PROC / "flaws_cache"
@@ -52,10 +54,10 @@ clean_train = pd.read_parquet(C / "train.parquet")
 feat_cols = [c for c in clean_train.columns if c not in KEY]
 test_clean = pd.read_parquet(C / "test_clean.parquet")
 Xreal, yreal = test_clean[feat_cols].to_numpy(np.float32), test_clean["suspect"].to_numpy(int)
-tests = sorted(C.glob("test_*_k*_s*.parquet"))
+tests = sorted((C / args.cache).glob("test_*_k*_s*.parquet"))
 rx = re.compile(r"test_(\w+)_k(\d+)_s(\d+)")
 
-rows = []
+rows, scores = [], {}
 for seed in range(args.seeds):
     tr = clean_train if args.train == "clean" else pd.read_parquet(C / f"train_{args.train}_s{seed}.parquet")
     Xtr = tr[feat_cols].to_numpy(np.float32)
@@ -82,11 +84,18 @@ for seed in range(args.seeds):
             else:
                 sc = m.score(X)
                 inf = (time.perf_counter() - t0) / len(X) * 1e6
+                if args.save_scores:
+                    scores.setdefault((scen, k, seed), {"y": y})[spec] = sc.astype(np.float32)
                 rows.append(dict(model=spec, seed=seed, scenario=scen, k=k, pr_auc=pr_auc(y, sc),
                                  fit_s=fit_s, infer_us=inf))
     print("ziarno", seed, "ok", flush=True)
 
 res = pd.DataFrame(rows)
+if args.save_scores:
+    sd = Path(__file__).resolve().parents[1] / "results" / "scores" / args.tag
+    sd.mkdir(parents=True, exist_ok=True)
+    for (scen, k, seed), d in scores.items():
+        pd.DataFrame(d).to_parquet(sd / f"{scen}_k{k}_s{seed}.parquet")
 out = Path(__file__).resolve().parents[1] / "results"
 out.mkdir(exist_ok=True)
 res.to_csv(out / f"flaws_{args.tag}.csv", index=False)
